@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Heatmap contribution ramp (light mode — crisp GitHub emerald) */
+    --heat-0: #EBEDF0;
+    --heat-1: #9BE9A8;
+    --heat-2: #40C463;
+    --heat-3: #30A14E;
+    --heat-4: #216E39;
+    --heat-border: rgba(27, 31, 36, 0.06);
+  }
+
+  .dark {
+    /* Heatmap contribution ramp (dark mode — GitHub dark emerald) */
+    --heat-0: #161B22;
+    --heat-1: #0E4429;
+    --heat-2: #006D32;
+    --heat-3: #26A641;
+    --heat-4: #39D353;
+    --heat-border: rgba(255, 255, 255, 0.05);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Smooth compositor-only animations */
+@keyframes cadenceFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cadenceScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cadenceSlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cadenceCheckPop {
+  0% {
+    transform: scale(0.85);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-cadence-in {
+  animation: cadenceFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cadence-modal {
+  animation: cadenceScaleIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cadence-drawer {
+  animation: cadenceSlideRight 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cadence-pop {
+  animation: cadenceCheckPop 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle custom scrollbars for horizontal heatmap */
+.cadence-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.cadence-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cadence-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+.cadence-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .animate-cadence-in,
+  .animate-cadence-modal,
+  .animate-cadence-drawer,
+  .animate-cadence-pop {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean print layout for printable habit report */
+@media print {
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

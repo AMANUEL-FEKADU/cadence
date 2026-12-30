@@ -1,0 +1,264 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Private user preferences and reminder configuration. Contains no PII fields.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional preferred workspace name",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred color theme",
+          "enum": ["dark", "light"]
+        },
+        "weekStartsOn": {
+          "type": "number",
+          "description": "0 for Sunday, 1 for Monday"
+        },
+        "remindersEnabled": {
+          "type": "boolean",
+          "description": "Master toggle for daily reminders"
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Play gentle audio chime on due reminder"
+        },
+        "defaultReminderTime": {
+          "type": "string",
+          "description": "Default reminder time in 24h HH:MM format",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "heatmapRange": {
+          "type": "string",
+          "description": "Preferred heatmap time range",
+          "enum": ["90", "180", "365"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "theme",
+        "weekStartsOn",
+        "remindersEnabled",
+        "soundEnabled",
+        "defaultReminderTime",
+        "heatmapRange",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A tracked habit definition with schedule, target, and daily reminder settings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique habit document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Habit display name",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Short motivation or cue description",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "description": "Habit category",
+          "enum": ["Health", "Focus", "Learning", "Fitness", "Mindfulness", "Personal", "Other"]
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex accent color",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "timeOfDay": {
+          "type": "string",
+          "description": "Preferred time block",
+          "enum": ["morning", "afternoon", "evening", "anytime"]
+        },
+        "type": {
+          "type": "string",
+          "description": "Binary check-in or quantifiable target",
+          "enum": ["boolean", "quantity"]
+        },
+        "targetValue": {
+          "type": "number",
+          "description": "Daily numeric goal (1 for boolean)"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit label for quantifiable habits",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "frequency": {
+          "type": "string",
+          "description": "Schedule cadence",
+          "enum": ["daily", "weekdays", "weekends", "custom"]
+        },
+        "customDays": {
+          "type": "array",
+          "description": "Array of weekday integers (0=Sun..6=Sat), max 7"
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether this habit has a daily reminder"
+        },
+        "reminderTime": {
+          "type": "string",
+          "description": "24h HH:MM format or empty string",
+          "pattern": "^(|([01][0-9]|2[0-3]):[0-5][0-9])$"
+        },
+        "reminderMessage": {
+          "type": "string",
+          "description": "Custom reminder copy",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Soft-archive status"
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort index"
+        },
+        "createdDate": {
+          "type": "string",
+          "description": "Local YYYY-MM-DD start date",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "description",
+        "category",
+        "color",
+        "timeOfDay",
+        "type",
+        "targetValue",
+        "unit",
+        "frequency",
+        "customDays",
+        "reminderEnabled",
+        "reminderTime",
+        "reminderMessage",
+        "archived",
+        "order",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthLog": {
+      "title": "MonthLog",
+      "description": "Compact monthly bucket storing all habit check-in entries and daily reflection notes for quota efficiency.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Month identifier YYYY-MM",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "entries": {
+          "type": "object",
+          "description": "Map keyed by habitId_DD with { value, status, note }"
+        },
+        "dailyNotes": {
+          "type": "object",
+          "description": "Map keyed by two-digit day DD with reflection string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "monthKey",
+        "entries",
+        "dailyNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Owner-only private habit tracker settings and reminder preferences."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "Owner-only tracked habits collection."
+    },
+    "/users/{userId}/months/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthLog" },
+      "description": "Owner-only monthly check-in buckets (up to 12 reads for a full 365-day heatmap)."
+    }
+  }
+}
