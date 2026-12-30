@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, RefreshCw, Send, X } from 'lucide-react';
 import { TelegramConfig, TelegramUser } from '../types';
 import { apiRequest } from '../lib/api';
@@ -29,6 +29,7 @@ export function TelegramAuthModal({
   const [error, setError] = useState('');
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [expired, setExpired] = useState(false);
+  const startedRef = useRef(false);
 
   const startLogin = async () => {
     setLoading(true);
@@ -49,15 +50,21 @@ export function TelegramAuthModal({
 
   useEffect(() => {
     if (!open) {
+      startedRef.current = false;
       setChallenge(null);
       setError('');
       setExpired(false);
       return;
     }
-    if (config.telegramConfigured) {
+    if (
+      config.telegramConfigured &&
+      config.mode !== 'webhook-remote' &&
+      !startedRef.current
+    ) {
+      startedRef.current = true;
       void startLogin();
     }
-  }, [config.telegramConfigured, open]);
+  }, [config.mode, config.telegramConfigured, open]);
 
   // Poll every 2 seconds for bot verification
   useEffect(() => {
@@ -169,6 +176,30 @@ export function TelegramAuthModal({
                 className="w-full py-2.5 text-xs font-medium rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Got it
+              </button>
+            </div>
+          ) : config.mode === 'webhook-remote' ? (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Your Telegram bot is currently linked to your published app. Open your published app URL to sign in with Telegram so both environments don&apos;t compete for bot updates.
+              </p>
+              {config.remoteWebhookHost && /^[a-zA-Z0-9.-]+$/.test(config.remoteWebhookHost) && (
+                <a
+                  href={`https://${config.remoteWebhookHost}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                >
+                  Open Published App
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#262E3A] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1E242D] transition-colors cursor-pointer"
+              >
+                Close
               </button>
             </div>
           ) : (

@@ -268,7 +268,12 @@ export function RemindersView({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Mode: {telegramConfig.telegramConfigured ? telegramConfig.mode : 'Awaiting bot token in Secrets'}
+              Mode:{' '}
+              {!telegramConfig.telegramConfigured
+                ? 'Awaiting bot token in Secrets'
+                : telegramConfig.mode === 'webhook-remote'
+                ? 'webhook (linked to published app)'
+                : telegramConfig.mode}
             </span>
           </div>
         </section>

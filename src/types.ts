@@ -30,7 +30,8 @@ export interface TelegramConfig {
   telegramConfigured: boolean;
   botUsername: string | null;
   webhookCapable: boolean;
-  mode: 'polling' | 'webhook' | 'unconfigured';
+  mode: 'polling' | 'webhook' | 'webhook-remote' | 'unconfigured';
+  remoteWebhookHost?: string | null;
 }
 
 export interface Habit {

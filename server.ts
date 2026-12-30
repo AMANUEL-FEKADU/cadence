@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import express, { Request, Response, NextFunction } from 'express';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +26,7 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data
 const STORE_PATH = path.join(DATA_DIR, 'cadence-store.json');
 const SESSION_COOKIE = 'cadence_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const LOGIN_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const LOGIN_CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_HABITS_PER_USER = 200;
 
 let cachedBotUsername = RAW_BOT_USERNAME;
@@ -774,6 +775,7 @@ async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
       pruneExpired();
       const challenge = store.loginChallenges[code];
       if (!challenge || challenge.expiresAt <= Date.now()) {
+        console.warn(`Telegram login challenge missing/expired (${code.slice(0, 4)}...)`);
         await telegramApi('sendMessage', {
           chat_id: msg.chat.id,
           text: 'That sign-in link has expired. Return to Cadence and click Sign in with Telegram to generate a fresh link.',
@@ -788,7 +790,8 @@ async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
       });
       challenge.status = 'verified';
       challenge.userId = user.id;
-      scheduleSave();
+      flushStore();
+      console.log(`Telegram login challenge verified (${code.slice(0, 4)}...)`);
 
       await telegramApi('sendMessage', {
         chat_id: msg.chat.id,
@@ -938,20 +941,98 @@ async function dispatchDueReminders(): Promise<{ sent: number; snoozedSent: numb
   return { sent, snoozedSent };
 }
 
-// ─── Optional Long Polling (for local dev or when webhook isn't set) ─────────
+// ─── Telegram Transport (Webhook in Production, Safe Polling in Local Dev) ─────
 let pollingActive = false;
+let webhookRegistered = false;
+let remoteWebhookHost: string | null = null;
 let lastUpdateOffset = 0;
+
+function isPublicWebhookUrl(url: string): boolean {
+  return (
+    url.startsWith('https://') &&
+    !url.includes('localhost') &&
+    !url.includes('127.0.0.1') &&
+    !url.includes('ais-dev-')
+  );
+}
+
+function extractSafeHostname(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return /^[a-zA-Z0-9.-]+$/.test(parsed.hostname) ? parsed.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkRemoteWebhook(): Promise<string | null> {
+  const info = await telegramApi<{ url?: string }>('getWebhookInfo');
+  if (info.ok && info.result?.url) {
+    return extractSafeHostname(info.result.url);
+  }
+  return null;
+}
+
+async function registerTelegramWebhook(): Promise<{ ok: boolean; webhookUrl?: string; error?: string }> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    return { ok: false, error: 'TELEGRAM_BOT_TOKEN is not configured.' };
+  }
+  if (!isPublicWebhookUrl(APP_URL)) {
+    return { ok: false, error: 'APP_URL must be a public HTTPS URL to register a Telegram webhook.' };
+  }
+  const webhookUrl = `${APP_URL}/api/telegram/webhook`;
+  const result = await telegramApi('setWebhook', {
+    url: webhookUrl,
+    secret_token: TELEGRAM_WEBHOOK_SECRET,
+    allowed_updates: ['message', 'callback_query'],
+  });
+  if (!result.ok) {
+    return { ok: false, error: result.description || 'Failed to register webhook.' };
+  }
+  pollingActive = false;
+  webhookRegistered = true;
+  remoteWebhookHost = null;
+  return { ok: true, webhookUrl };
+}
+
+async function initTelegramTransport(): Promise<void> {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  const usePollingEnv = process.env.TELEGRAM_USE_POLLING;
+  const webhookCapable = isPublicWebhookUrl(APP_URL);
+
+  // In production on a public HTTPS URL, register the webhook automatically.
+  if (IS_PROD && webhookCapable && usePollingEnv !== 'true') {
+    const reg = await registerTelegramWebhook();
+    if (reg.ok) {
+      console.log(`Telegram webhook registered for ${extractSafeHostname(APP_URL) || 'APP_URL'}.`);
+    } else {
+      console.warn(`Telegram webhook auto-registration failed: ${reg.error}`);
+    }
+    return;
+  }
+
+  if (usePollingEnv === 'false' || (usePollingEnv !== 'true' && webhookCapable)) {
+    return;
+  }
+
+  await startTelegramPolling();
+}
 
 async function startTelegramPolling(): Promise<void> {
   if (!TELEGRAM_BOT_TOKEN || pollingActive) return;
-  const usePollingEnv = process.env.TELEGRAM_USE_POLLING;
-  const isPublicHttps = APP_URL.startsWith('https://') && !APP_URL.includes('localhost');
-  if (usePollingEnv === 'false' || (usePollingEnv !== 'true' && isPublicHttps)) {
+
+  // Never delete or hijack an existing webhook (e.g. from the published Cloud Run app).
+  const existingHost = await checkRemoteWebhook();
+  if (existingHost) {
+    remoteWebhookHost = existingHost;
+    console.log(
+      `Telegram bot already has an active webhook on ${existingHost}; skipping dev polling.`
+    );
     return;
   }
 
   pollingActive = true;
-  await telegramApi('deleteWebhook');
+  remoteWebhookHost = null;
   console.log('Telegram bot running in long-polling mode.');
 
   const loop = async () => {
@@ -968,6 +1049,18 @@ async function startTelegramPolling(): Promise<void> {
             await handleTelegramUpdate(upd);
           }
         } else {
+          const desc = (res.description || '').toLowerCase();
+          if (desc.includes('webhook') || desc.includes('conflict')) {
+            const activeHost = await checkRemoteWebhook();
+            if (activeHost) {
+              remoteWebhookHost = activeHost;
+              pollingActive = false;
+              console.log(
+                `Telegram webhook activated on ${activeHost}; stopping dev polling.`
+              );
+              return;
+            }
+          }
           await new Promise((r) => setTimeout(r, 4000));
         }
       } catch {
@@ -1008,12 +1101,24 @@ async function bootstrap() {
   // Public runtime config (never exposes secrets)
   app.get('/api/config', async (_req: Request, res: Response) => {
     const botUsername = TELEGRAM_BOT_TOKEN ? await resolveBotUsername() : '';
-    const webhookCapable = APP_URL.startsWith('https://') && !APP_URL.includes('localhost');
+    const webhookCapable = isPublicWebhookUrl(APP_URL);
+    const mode = !TELEGRAM_BOT_TOKEN
+      ? 'unconfigured'
+      : webhookRegistered
+      ? 'webhook'
+      : pollingActive
+      ? 'polling'
+      : remoteWebhookHost
+      ? 'webhook-remote'
+      : webhookCapable
+      ? 'webhook'
+      : 'unconfigured';
     res.json({
       telegramConfigured: Boolean(TELEGRAM_BOT_TOKEN),
       botUsername: botUsername || null,
       webhookCapable,
-      mode: pollingActive ? 'polling' : webhookCapable ? 'webhook' : 'unconfigured',
+      mode,
+      remoteWebhookHost: mode === 'webhook-remote' ? remoteWebhookHost : null,
     });
   });
 
@@ -1076,7 +1181,8 @@ async function bootstrap() {
       userId: null,
       expiresAt,
     };
-    scheduleSave();
+    flushStore();
+    console.log(`Telegram login challenge created (${code.slice(0, 4)}...)`);
 
     res.json({
       code,
@@ -1476,26 +1582,18 @@ async function bootstrap() {
 
   // Register HTTPS webhook with Telegram API
   app.post('/api/telegram/setup-webhook', requireAuth, async (_req: Request, res: Response) => {
-    if (!TELEGRAM_BOT_TOKEN) {
-      res.status(503).json({ error: 'TELEGRAM_BOT_TOKEN is not configured.' });
-      return;
-    }
-    if (!APP_URL.startsWith('https://')) {
-      res.status(400).json({ error: 'APP_URL must be an HTTPS URL to register a Telegram webhook.' });
-      return;
-    }
-    const webhookUrl = `${APP_URL}/api/telegram/webhook`;
-    const result = await telegramApi('setWebhook', {
-      url: webhookUrl,
-      secret_token: TELEGRAM_WEBHOOK_SECRET,
-      allowed_updates: ['message', 'callback_query'],
-    });
+    const result = await registerTelegramWebhook();
     if (!result.ok) {
-      res.status(502).json({ error: result.description || 'Failed to register webhook.' });
+      const status =
+        result.error === 'TELEGRAM_BOT_TOKEN is not configured.'
+          ? 503
+          : result.error?.startsWith('APP_URL')
+          ? 400
+          : 502;
+      res.status(status).json({ error: result.error });
       return;
     }
-    pollingActive = false;
-    res.json({ ok: true, webhookUrl });
+    res.json({ ok: true, webhookUrl: result.webhookUrl });
   });
 
   // Mount Vite middleware in dev, static dist in production
@@ -1517,7 +1615,7 @@ async function bootstrap() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Cadence server listening on http://0.0.0.0:${PORT}`);
     if (TELEGRAM_BOT_TOKEN) {
-      void startTelegramPolling();
+      void initTelegramTransport();
       setInterval(() => {
         void dispatchDueReminders();
       }, 30000);
